@@ -1,3 +1,2 @@
 streamlit
-google-genai==1.20.0
-google-generativeai
+requests
