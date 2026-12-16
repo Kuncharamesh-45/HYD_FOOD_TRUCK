@@ -1,78 +1,45 @@
-import os
-import pandas as pd
 import streamlit as st
-import google.genai as genai
+import requests
+import json
 
-st.set_page_config(page_title="Hyd Food Truck Check", page_icon="🚚")
-st.title("🚚 Hyderabad Food Truck Order Checker")
+st.set_page_config(page_title="HYD Food Truck", page_icon="🚚")
+st.title("🚚 HYD Food Truck Finder")
+st.write("Find best food trucks in Hyderabad + AI recommendations")
 
-df = pd.DataFrame([
-    {"truck": "Kebab-e-Roll", "area": "Madhapur", "dish": "Shawarma", "price": 150, "rating": 4.6},
-    {"truck": "Dosa Express", "area": "Gachibowli", "dish": "Dosa", "price": 110, "rating": 4.7},
-    {"truck": "Biryani Box", "area": "Kukatpally", "dish": "Biryani", "price": 220, "rating": 4.5},
-    {"truck": "Chai Cart", "area": "Secunderabad", "dish": "Irani Chai", "price": 70, "rating": 4.7},
-    {"truck": "chicken 65", "area":"Kphb", "dish": "chicken 65", "price": 120,"rating": 4.6},
-    {"truck": "Lassi point", "area":"SR nagar", "dish": "Sweet lassi", "price": 60,"rating": 4.4}
-])
+# Get API key from Secrets
+API_KEY = st.secrets.get("GEMINI_API_KEY", "")
 
-if "orders" not in st.session_state:
-    st.session_state.orders = []
-# Read secret safely (never crashes if secrets.toml is missing locally)
-secret_key = ""
-try:
-    secret_key = st.secrets.get("GEMINI_API_KEY", "")
-except Exception:
-    secret_key = os.getenv("GEMINI_API_KEY", "")
+search = st.text_input("What do you want to eat?", placeholder="eg: Biryani, Shawarma, Momos...")
 
-api_key = st.sidebar.text_input("Gemini API Key", type="password", value=secret_key)
+trucks = [
+    {"name": "Biryani Truck - Banjara Hills", "food": "Biryani, Haleem", "price": "₹150-250"},
+    {"name": "Shawarma Point - Jubilee Hills", "food": "Shawarma, Grill", "price": "₹100-200"},
+    {"name": "Momos Hub - KPHB", "food": "Momos, Noodles", "price": "₹80-150"},
+    {"name": "Chaat Cart - Madhapur", "food": "Chaat, Pani Puri", "price": "₹50-120"},
+    {"name": "Burger Wheels - Gachibowli", "food": "Burger, Fries", "price": "₹120-220"},
+]
 
-item = st.text_input("Food item", "Dosa")
-qty = st.number_input("Qty", min_value=1, max_value=10, value=1)
-budget = st.number_input("Budget (₹)", min_value=50, max_value=2000, value=200)
-
-if st.button("Check Order", type="primary"):
-    found = df[df["dish"].str.contains(item.strip(), case=False, na=False)]
-
-    if found.empty:
-        st.warning("Item not in menu. Asking AI for the closest option...")
-        matched_truck = "AI Substitute"
-        total = 0
-        within_budget = False
+if st.button("Search"):
+    if not search:
+        st.warning("Type something to search")
     else:
-        matched_truck = found["truck"].iloc[0]
-        unit_price = int(found["price"].iloc[0])
-        total = unit_price * qty
-        within_budget = total <= budget
-        status = "Within budget" if within_budget else "Over budget"
-        st.success(f"Found: {matched_truck} | Total: ₹{total} | {status}")
-
-    if api_key:
-        try:
-            client = genai.Client(api_key=api_key)
-            prompt = (
-                f"Order: {qty}x {item}, budget ₹{budget}.\n"
-                f"Menu:\n{df.to_csv(index=False)}\n"
-                "Reply in 2 short lines with availability, total/budget check, or closest swap."
-            )
-            res = client.models.generate_content(model="gemini-3.5-flash", contents=prompt)
-            st.write(res.text)
-        except Exception as err:
-            st.error(f"Gemini request failed: {err}")
-    else:
-        st.info("Add GEMINI_API_KEY in Streamlit Secrets or the sidebar for AI advice.")
-
-    if st.session_state is not None and not found.empty:
-        st.session_state.orders.append({
-            "truck": matched_truck,
-            "dish": item.strip(),
-            "qty": qty,
-            "total_inr": total,
-            "within_budget": within_budget,
-        })
-
-st.subheader("Menu")
-st.dataframe(df, hide_index=True, use_container_width=True)
-
-if st.session_state.orders:
-    st.subheader("Session Orders")
-    st.dataframe(pd.DataFrame(st.session_state.orders), hide_index=True, use_container_width=True)
+        st.subheader(f"Results for '{search}'")
+        for t in trucks:
+            if search.lower() in t["food"].lower() or search.lower() in t["name"].lower():
+                st.write(f"**{t['name']}** - {t['food']} - {t['price']}")
+        
+        st.subheader("🤖 AI Recommendation")
+        if not API_KEY:
+            st.error("API Key not found in Secrets")
+        else:
+            with st.spinner("AI is thinking..."):
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={API_KEY}"
+                payload = {"contents": [{"parts": [{"text": f"Suggest best food trucks in Hyderabad for {search}. Give 3 short suggestions."}]}]}
+                try:
+                    r = requests.post(url, json=payload, timeout=30)
+                    data = r.json()
+                    text = data["candidates"][0]["content"]["parts"][0]["text"]
+                    st.write(text)
+                except Exception as e:
+                    st.error(f"AI Error: {e}")
+                    st.write("Try: Biryani Truck in Banjara Hills is most popular.")
