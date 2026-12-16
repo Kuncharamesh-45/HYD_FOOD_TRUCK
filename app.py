@@ -33,7 +33,7 @@ if st.button("Search"):
             st.error("API Key not found in Secrets")
         else:
             with st.spinner("AI is thinking..."):
-                url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={API_KEY}"
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={API_KEY}"
                 payload = {"contents": [{"parts": [{"text": f"Suggest best food trucks in Hyderabad for {search}. Give 3 short suggestions."}]}]}
                 try:
                     r = requests.post(url, json=payload, timeout=30)
